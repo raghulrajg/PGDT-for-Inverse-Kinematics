@@ -36,14 +36,14 @@ class DifferentiableFK(nn.Module):
         self.register_buffer('joint_upper', dh_params.joint_limits[:, 1].to(dtype))
         
         self.num_joints = len(self.a)
-    
+
     def _dh_transform(self, theta: torch.Tensor, a: torch.Tensor, 
                        d: torch.Tensor, alpha: torch.Tensor) -> torch.Tensor:
         """
-        Compute 4x4 DH transformation matrix.
+        Compute 4x4 Standard DH transformation matrix.
         
         Args:
-            theta: Joint angle (...,)
+            theta: Joint angle (...,) - Batched
             a: Link length (scalar)
             d: Link offset (scalar)
             alpha: Link twist (scalar)
@@ -51,26 +51,30 @@ class DifferentiableFK(nn.Module):
         Returns:
             T: 4x4 transformation matrix (..., 4, 4)
         """
-        # Ensure we have proper shapes for broadcasting
+        # BROADCAST ALL SCALARS to match the batched theta shape
+        # This prevents shape mismatches in torch.stack
+        a = torch.broadcast_to(a, theta.shape)
+        d = torch.broadcast_to(d, theta.shape)
+        alpha = torch.broadcast_to(alpha, theta.shape)
+        
         ct = torch.cos(theta)
         st = torch.sin(theta)
         ca = torch.cos(alpha)
         sa = torch.sin(alpha)
         
-        # Build transformation matrix
-        # T = Rz(θ) * Tz(d) * Tx(a) * Rx(α)
         zeros = torch.zeros_like(theta)
         ones = torch.ones_like(theta)
         
+        # Standard DH Transformation Matrix
         T = torch.stack([
-            ct,           -st,          zeros,        a,
-            st * ca,       ct * ca,     -sa,          -d * sa,
-            st * sa,       ct * sa,      ca,           d * ca,
-            zeros,         zeros,        zeros,        ones
+            ct,             -st * ca,       st * sa,       a * ct,
+            st,              ct * ca,      -ct * sa,       a * st,
+            zeros,           sa,             ca,            d,
+            zeros,           zeros,          zeros,         ones
         ], dim=-1).reshape(*theta.shape, 4, 4)
         
-        return T
-    
+        return T    
+  
     def forward_kinematics(self, q: torch.Tensor, 
                            return_intermediate: bool = False) -> torch.Tensor:
         """

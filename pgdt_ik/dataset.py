@@ -14,6 +14,7 @@ from typing import Optional, Tuple, Dict
 from tqdm import tqdm
 import multiprocessing as mp
 from concurrent.futures import ProcessPoolExecutor
+import pytorch_lightning as pl
 
 from .dh_kinematics import DifferentiableFK
 from .config import DHParameters, TrainingConfig
@@ -161,19 +162,19 @@ class IKDatasetGenerator:
     
     def _compute_configuration_label(self, q: torch.Tensor) -> torch.Tensor:
         """Label different IK solutions (elbow up/down, etc.)."""
-        # For 6-DOF, identify configuration based on key joint signs
-        config = 0
+        # Use vectorized operations for batched tensors
+        # instead of Python if-else statements
         
-        # Elbow configuration (joint 3)
-        config = config | (1 if q[..., 2] > 0 else 0)
+        # Elbow configuration (joint 3) -> bit 0
+        config = (q[..., 2] > 0).long()
         
-        # Wrist configuration (joint 5)
-        config = config | (2 if q[..., 4] > 0 else 0)
+        # Wrist configuration (joint 5) -> bit 1
+        config = config | ((q[..., 4] > 0).long() << 1)
         
-        # Shoulder configuration (joint 1)
-        config = config | (4 if q[..., 0] > 0 else 0)
+        # Shoulder configuration (joint 1) -> bit 2
+        config = config | ((q[..., 0] > 0).long() << 2)
         
-        return config.long()
+        return config
     
     def generate_dataset(self, num_samples: int, output_path: str,
                          batch_size: int = 10000,
@@ -197,7 +198,7 @@ class IKDatasetGenerator:
             # Create datasets with chunking for efficiency
             for key in ['joint_angles', 'position', 'quaternion', 'pose',
                        'manipulability', 'singularity_index', 'joint_limit_penalty',
-                       'collision_flag', 'workspace_label', 'configuration_label']:
+                       'collision_penalty', 'collision_flag', 'workspace_label', 'configuration_label']:
                 shape = (num_samples, 7) if key in ['pose'] else \
                         (num_samples, 6, 6) if key == 'jacobian' else \
                         (num_samples,)
@@ -293,39 +294,41 @@ class IKDataset(Dataset):
     
     def __len__(self):
         return self.length
-    
+
     def __getitem__(self, idx):
         if self._file is None:
             self._file = h5py.File(self.h5_path, 'r')
         
         actual_idx = self.start_idx + idx
         
+        # Use .copy() to avoid read-only array issues from h5py
+        # Use int() to safely cast float32 labels to long tensors
         sample = {
-            'joint_angles': torch.from_numpy(self._file['joint_angles'][actual_idx]),
-            'pose': torch.from_numpy(self._file['pose'][actual_idx]),
+            'joint_angles': torch.from_numpy(self._file['joint_angles'][actual_idx].copy()),
+            'pose': torch.from_numpy(self._file['pose'][actual_idx].copy()),
             'manipulability': torch.tensor(self._file['manipulability'][actual_idx]),
             'singularity_index': torch.tensor(self._file['singularity_index'][actual_idx]),
             'collision_flag': torch.tensor(self._file['collision_flag'][actual_idx]),
-            'workspace_label': torch.tensor(self._file['workspace_label'][actual_idx], dtype=torch.long),
-            'configuration_label': torch.tensor(self._file['configuration_label'][actual_idx], dtype=torch.long),
+            'workspace_label': torch.tensor(int(self._file['workspace_label'][actual_idx]), dtype=torch.long),
+            'configuration_label': torch.tensor(int(self._file['configuration_label'][actual_idx]), dtype=torch.long),
         }
         
         if self.transform:
             sample = self.transform(sample)
         
-        return sample
-    
+        return sample    
+ 
     def __del__(self):
         if self._file is not None:
             self._file.close()
 
-
-class IKDataModule:
+class IKDataModule(pl.LightningDataModule):
     """
     PyTorch Lightning DataModule for IK dataset.
     """
     
     def __init__(self, data_path: str, config: TrainingConfig):
+        super().__init__()
         self.data_path = data_path
         self.config = config
         self.batch_size = config.batch_size

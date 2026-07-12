@@ -1,0 +1,37 @@
+mdn_config: !!python/object:pgdt_ik.config.MDNConfig
+  dropout: 0.1
+  hidden_layers:
+  - 1024
+  - 1024
+  - 512
+  - 512
+  num_gaussians: 20
+  use_batch_norm: true
+physics_informed: true
+train_config: !!python/object:pgdt_ik.config.TrainingConfig
+  batch_size: 2048
+  betas: !!python/tuple
+  - 0.9
+  - 0.999
+  collision_loss_weight: 100.0
+  diffusion_loss_weight: 1.0
+  fk_loss_weight: 10.0
+  gradient_clip_val: 1.0
+  joint_limit_loss_weight: 50.0
+  joint_loss_weight: 1.0
+  learning_rate: 0.0001
+  manipulability_loss_weight: 1.0
+  max_epochs: 10
+  min_lr: 1.0e-06
+  num_samples_test: 5000000
+  num_samples_train: 40000000
+  num_samples_val: 5000000
+  num_workers: 8
+  orientation_loss_weight: 5.0
+  save_every_n_epochs: 10
+  save_top_k: 3
+  scheduler: cosine_annealing
+  smoothness_loss_weight: 0.1
+  use_fp16: true
+  warmup_steps: 10000
+  weight_decay: 0.01

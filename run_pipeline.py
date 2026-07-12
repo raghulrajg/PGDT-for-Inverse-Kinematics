@@ -9,13 +9,13 @@ import torch
 import yaml
 from pathlib import Path
 
-from config import DHParameters, ModelConfig, TrainingConfig, MDNConfig
-from dh_kinematics import DifferentiableFK
-from dataset import IKDatasetGenerator, IKDataModule
-from train import train_mdn_baseline, train_pgdt
-from evaluate import run_evaluation, print_comparison_table
-from utils import set_seed, count_parameters
-
+from pgdt_ik.config import DHParameters, ModelConfig, TrainingConfig, MDNConfig
+from pgdt_ik.dh_kinematics import DifferentiableFK
+from pgdt_ik.dataset import IKDatasetGenerator, IKDataModule
+from pgdt_ik.train import train_mdn_baseline, train_pgdt
+from pgdt_ik.evaluate import run_evaluation, print_comparison_table
+from pgdt_ik.utils import set_seed, count_parameters
+torch.set_float32_matmul_precision('high')
 
 def parse_args():
     parser = argparse.ArgumentParser(description='PGDT Training Pipeline')

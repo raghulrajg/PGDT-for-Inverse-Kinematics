@@ -234,7 +234,7 @@ class PhysicsInformedMDN(MixtureDensityNetwork):
                  config: MDNConfig = None, fk: DifferentiableFK = None):
         super().__init__(pose_dim, joint_dim, config)
         self.fk = fk
-    
+
     def physics_loss(self, pose: torch.Tensor, 
                      fk_weight: float = 10.0,
                      jlimit_weight: float = 50.0) -> torch.Tensor:
@@ -244,11 +244,15 @@ class PhysicsInformedMDN(MixtureDensityNetwork):
         """
         pi, mu, sigma = self.forward(pose)
         
-        # Use weighted mean as representative solution
-        best_idx = pi.argmax(dim=-1)
         B = pose.shape[0]
         D = self.joint_dim
-        q_rep = mu.gather(1, best_idx.unsqueeze(-1).expand(-1, 1, D)).squeeze(1)
+        
+        # Use weighted mean as representative solution
+        best_idx = pi.argmax(dim=-1)  # Shape: (B,)
+        
+        # Correctly reshape and expand for 3D gathering: (B, 1, D)
+        idx = best_idx.view(B, 1, 1).expand(B, 1, D)
+        q_rep = mu.gather(1, idx).squeeze(1)  # Shape: (B, D)
         
         loss = torch.tensor(0.0, device=pose.device)
         
@@ -265,7 +269,7 @@ class PhysicsInformedMDN(MixtureDensityNetwork):
             loss = loss + jlimit_weight * jlimit_loss
         
         return loss
-    
+
     def loss_with_physics(self, pose: torch.Tensor, q_target: torch.Tensor,
                           fk_weight: float = 10.0,
                           jlimit_weight: float = 50.0,
