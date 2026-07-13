@@ -15,6 +15,7 @@ from pgdt_ik.dataset import IKDatasetGenerator, IKDataModule
 from pgdt_ik.train import train_mdn_baseline, train_pgdt
 from pgdt_ik.evaluate import run_evaluation, print_comparison_table
 from pgdt_ik.utils import set_seed, count_parameters
+from pgdt_ik.pgdt import PGDT
 torch.set_float32_matmul_precision('high')
 
 def parse_args():
